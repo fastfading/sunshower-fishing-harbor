@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>太阳雨中的渔港 · SUNSHOWER HARBOR — 3D 实时场景</title>
+  <meta name="description" content="太阳雨中的渔港 3D 交互场景：金色阳光穿过雨幕，彩虹横跨渔港，灯塔、鱼市、栈桥、渔船与山坡小镇。Blender 程序化建模，Three.js 网页实时渲染。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b3340'/%3E%3Ccircle cx='24' cy='24' r='12' fill='%23ffbf4d'/%3E%3Cpath d='M18 40c0-7 5-12 12-12 5 0 9 2.5 11 7 1-.5 2-.7 3-.7 5 0 9 3.6 9 8.2 0 1.5.2 2.5 0 3.5H18z' fill='%23fff3dc'/%3E%3Cpath d='M8 50c7-5 13-5 20 0s13 5 20 0 13-5 20 0' fill='none' stroke='%232fc7c0' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene" aria-label="太阳雨中的渔港三维场景"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="hud top">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="30" fill="#0a2f3a" stroke="#ffc35a" stroke-width="3"/>
+            <circle cx="24" cy="25" r="10.5" fill="#ffc14d"/>
+            <circle cx="24" cy="25" r="14.5" fill="none" stroke="#ffd88a" stroke-width="1.6" stroke-dasharray="2.6 5.6" opacity="0.8"/>
+            <path d="M19 39c0-6.2 4.6-10.8 10.8-10.8 4.3 0 8 2.2 9.7 5.6.8-.3 1.6-.5 2.5-.5 4.3 0 7.6 3.2 7.6 7.3v1.4H19z" fill="#fff3dc"/>
+            <path d="M33 43l-2.2 7M40 43l-2.2 7M46 44l-1.5 5" stroke="#9fe3f2" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M9 51c6-4.2 11.5-4.2 17.5 0s11.5 4.2 17.5 0 11.5-4.2 17.5 0" fill="none" stroke="#2fc7c0" stroke-width="4.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-kicker"><span>SUNSHOWER HARBOR</span><i></i><span>渔港</span><i></i><span>太阳雨</span></div>
+          <h1>太阳雨中的渔港</h1>
+          <p class="sub">FISHING HARBOR IN A SUNSHOWER · 灯塔 · 鱼市 · 栈桥 · 彩虹 · 3D WEB SCENE</p>
+        </div>
+      </div>
+      <div class="meta">
+        <div class="chip" id="stat-tri" title="三角面数量">— TRI</div>
+        <div class="chip" id="stat-size" title="首屏加载体积">— MB</div>
+        <button id="btn-full" class="icon-btn" title="全屏 (F)" aria-label="全屏">
+          <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 数字键 1–6 切换机位</div>
+
+    <aside class="hud toggles" aria-label="场景开关">
+      <button id="tgl-rotate" class="toggle" title="自动环绕 (R)"><span class="dot"></span><span>自动环绕</span></button>
+      <button id="tgl-rain" class="toggle active" title="太阳雨开关 (P)"><span class="dot"></span><span>太阳雨</span></button>
+      <button id="tgl-rainbow" class="toggle active" title="彩虹开关 (K)"><span class="dot"></span><span>彩虹</span></button>
+      <button id="tgl-bloom" class="toggle active" title="光晕开关 (B)"><span class="dot"></span><span>光晕</span></button>
+    </aside>
+
+    <nav class="hud presets" aria-label="机位选择">
+      <button class="preset active" data-preset="hero"><b>全景</b><span>HERO</span></button>
+      <button class="preset" data-preset="market"><b>鱼市</b><span>MARKET</span></button>
+      <button class="preset" data-preset="pier"><b>栈桥</b><span>PIER</span></button>
+      <button class="preset" data-preset="lighthouse"><b>灯塔</b><span>LIGHTHOUSE</span></button>
+      <button class="preset" data-preset="boats"><b>渔船</b><span>BOATS</span></button>
+      <button class="preset" data-preset="overview"><b>俯瞰</b><span>OVERVIEW</span></button>
+    </nav>
+
+    <div class="hud status">
+      <span id="fps" class="fps">— FPS</span>
+      <span class="sep"></span>
+      <span id="stat-detail">WebGL 2 · Three.js 实时渲染</span>
+    </div>
+
+    <div id="loader" role="status" aria-live="polite">
+      <div class="loader-inner">
+        <div class="loader-icon" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="29" fill="#0a2f3a" stroke="#ffc35a" stroke-width="3"/>
+            <circle cx="24" cy="25" r="10.5" fill="#ffc14d"/>
+            <circle cx="24" cy="25" r="14.5" fill="none" stroke="#ffd88a" stroke-width="1.6" stroke-dasharray="2.6 5.6" opacity="0.8"/>
+            <path d="M19 39c0-6.2 4.6-10.8 10.8-10.8 4.3 0 8 2.2 9.7 5.6.8-.3 1.6-.5 2.5-.5 4.3 0 7.6 3.2 7.6 7.3v1.4H19z" fill="#fff3dc"/>
+            <path class="drop" d="M33 43l-2.2 7M40 43l-2.2 7M46 44l-1.5 5" stroke="#9fe3f2" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M9 51c6-4.2 11.5-4.2 17.5 0s11.5 4.2 17.5 0 11.5-4.2 17.5 0" fill="none" stroke="#2fc7c0" stroke-width="4.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="loader-kicker">SUNSHOWER HARBOR · 渔港</div>
+        <div class="loader-title">正在唤醒太阳雨中的渔港</div>
+        <div class="loader-sub" id="loader-text">解码轻量场景数据…</div>
+        <div class="bar"><i id="loader-bar"></i></div>
+        <div class="loader-pct" id="loader-pct">0%</div>
+      </div>
+    </div>
+
+    <div id="error" class="error hidden" role="alert">
+      <h2>场景加载失败</h2>
+      <p id="error-msg"></p>
+      <p class="error-tip">请使用支持 WebGL 2 的现代浏览器（Chrome / Edge / Safari），或通过本地静态服务器打开。</p>
+    </div>
+  </div>
+
+  <script src="scene-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
