@@ -1,5 +1,5 @@
 /* Sunshower Harbor service worker — fast repeat visits on mobile (cache-first static assets, network-first HTML) */
-const CACHE = 'sunshower-harbor-v3';
+const CACHE = 'sunshower-harbor-v4';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
@@ -7,6 +7,23 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
+  })());
+});
+
+// page asks us to warm the cache for the assets it just loaded (served from HTTP cache when still fresh)
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || data.type !== 'cache-urls' || !Array.isArray(data.urls)) return;
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(data.urls.map(async (u) => {
+      try {
+        const url = new URL(u, self.registration.scope).href;
+        if (await cache.match(url)) return;
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (res && res.ok) await cache.put(url, res);
+      } catch (e) { /* ignore individual failures */ }
+    }));
   })());
 });
 

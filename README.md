@@ -246,7 +246,7 @@ Web 导出流程：
 
 - Web 版为了首屏速度对模型减面、去掉倒角修改器并使用简化 PBR 材质；招牌小字与船名在近看时不如 Cycles 静帧细腻，最终画质以 `renders/` 为准。
 - 手机轻量模式使用 `scene-mobile.glb`（142,839 三角面），关闭了 Bloom / 4× MSAA HDR 合成 / 点光并使用 1024 静态阴影；船、鱼市、人物与小镇内容与桌面版一致，近看细节会略粗，这是为手机首屏流量与帧率做的取舍。桌面若想体验完整模式可加 `?quality=high`，手机想强制完整模式同理。
-- Service Worker 使用缓存优先策略提供静态资源；以后更新 `web/` 资源时请同步提升 `webtools/src/sw.js` 顶部的 `CACHE` 版本号（当前 `sunshower-harbor-v3`），以确保旧缓存被替换。
+- Service Worker 使用缓存优先策略提供静态资源；以后更新 `web/` 资源时请同步提升 `webtools/src/sw.js` 顶部的 `CACHE` 版本号（当前 `sunshower-harbor-v4`），以确保旧缓存被替换。
 - 关于手机加载：首屏传输已从 ~3.35 MB 降至 ~1.7 MB（手机轻量版），且第二次访问命中 Service Worker 缓存；若首次打开仍慢，瓶颈通常是手机到 GitHub Pages 的跨境链路，可考虑把 `web/` 同步部署到国内访问更快的静态托管/CDN。
 - Web 端不运行光线追踪 GI / 平面镜像反射：海面是实时 GLSL 着色器（菲涅尔天空反射 + 方向波法线 + 太阳高光 + 岸线浪花），码头水洼使用高反射 PBR 材质 + 环境贴图，建筑阴影由一次性烘焙的方向光阴影贴图提供（船与海鸥的微动不会更新阴影）。
 - 内置浏览器 / 严格 CSP 环境无法使用 WASM，因此 GLB 未采用 Draco/Meshopt 扩展；`scene.glb` 使用标准 `KHR_mesh_quantization` 与 `KHR_materials_emissive_strength`，Three.js r187 原生支持。

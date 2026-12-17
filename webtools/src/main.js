@@ -1028,7 +1028,21 @@ async function boot() {
     setTimeout(hideLoader, 260);
     // cache-first service worker for fast repeat visits on phones (HTTPS only)
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        const urls = ['index.html', 'style.css', 'scene-meta.js', 'app.js'];
+        if (SCENE_SRC.type === 'fetch' && SCENE_SRC.url) urls.push(SCENE_SRC.url);
+        const warm = () => {
+          const sw = navigator.serviceWorker.controller || reg.active || reg.waiting || reg.installing;
+          if (sw) { try { sw.postMessage({ type: 'cache-urls', urls }); } catch (e) { /* ignore */ } }
+        };
+        navigator.serviceWorker.ready.then(() => {
+          if (navigator.serviceWorker.controller) warm();
+          else {
+            navigator.serviceWorker.addEventListener('controllerchange', warm, { once: true });
+            setTimeout(warm, 800);
+          }
+        });
+      }).catch(() => {});
     }
   } catch (err) {
     console.error(err);
