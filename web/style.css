@@ -59,6 +59,7 @@ button:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
 #tgl-rotate.active { background: linear-gradient(135deg, rgba(255, 162, 66, 0.24), rgba(79, 224, 210, 0.12)); border-color: rgba(255, 196, 90, 0.36); }
 #tgl-rotate.active .dot { background: var(--sun); box-shadow: 0 0 10px rgba(255, 196, 90, 0.95); }
 #tgl-rainbow.active .dot { background: #ffd36b; box-shadow: 0 0 10px rgba(255, 160, 90, 0.95); }
+html.low-power #tgl-bloom { display: none; }
 
 /* ---------- bottom presets ---------- */
 .presets { left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: stretch; gap: 4px; padding: 6px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--shadow); max-width: calc(100vw - 32px); overflow-x: auto; scrollbar-width: none; }

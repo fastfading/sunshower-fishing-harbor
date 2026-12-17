@@ -10,7 +10,8 @@ import bpy, os, sys, time, math
 from mathutils import Vector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RAW_GLB = os.path.join(ROOT, "web", "_raw_scene.glb")
+VARIANT = os.environ.get("SH_WEB_VARIANT", "desktop").strip().lower()
+RAW_GLB = os.path.join(ROOT, "web", "_raw_mobile.glb" if VARIANT == "mobile" else "_raw_scene.glb")
 os.makedirs(os.path.join(ROOT, "web"), exist_ok=True)
 
 def s2l(c):
@@ -130,6 +131,19 @@ GROUPS = [
     ("SeaFoam",         ["31_SeaFoam"], 0.5),
 ]
 
+# Mobile / low-power variant: much lighter geometry, same logical groups & materials.
+MOBILE_RATIOS = {
+    "Terrain_Quay": 0.80, "Breakwaters": 0.18, "Pier": 0.28, "Market": 0.18,
+    "Market_Goods": 0.085, "Town_Buildings": 0.09, "Town_Landmarks": 0.34,
+    "Lighthouse": 0.22, "Vegetation": 0.10, "People": 0.16, "Gulls_Perched": 0.30,
+    "Quay_Props": 0.13,
+    "Boat_Trawler": 0.18, "Boat_Red": 0.18, "Boat_Teal": 0.22, "Boat_Orange": 0.20,
+    "Boat_Yellow": 0.20, "Boat_Blue": 0.20, "Boat_Coral": 0.20, "Boat_Far": 0.22,
+    "Gulls_FlyA": 0.35, "Gulls_FlyB": 0.35, "Sea_Buoys": 0.25, "Sea": 1.0, "SeaFoam": 0.35,
+}
+if VARIANT == "mobile":
+    GROUPS = [(n, c, MOBILE_RATIOS.get(n, r)) for n, c, r in GROUPS]
+
 def main():
     t0 = time.time()
     scene = bpy.context.scene
@@ -161,7 +175,7 @@ def main():
             if mat.name not in mapping:
                 mapping[mat.name] = build_web_material(mat)
             me.materials[i] = mapping[mat.name]
-    print("[WEB] mapped materials:", len(mapping))
+    print("[WEB] variant:", VARIANT, "mapped materials:", len(mapping))
     final_objs = []
     for gname, colls, ratio in GROUPS:
         collset = set(colls)

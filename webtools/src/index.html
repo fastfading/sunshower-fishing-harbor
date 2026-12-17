@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a2c3e" />
   <title>太阳雨中的渔港 · SUNSHOWER HARBOR — 3D 实时场景</title>
   <meta name="description" content="太阳雨中的渔港 3D 交互场景：金色阳光穿过雨幕，彩虹横跨渔港，灯塔、鱼市、栈桥、渔船与山坡小镇。Blender 程序化建模，Three.js 网页实时渲染。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b3340'/%3E%3Ccircle cx='24' cy='24' r='12' fill='%23ffbf4d'/%3E%3Cpath d='M18 40c0-7 5-12 12-12 5 0 9 2.5 11 7 1-.5 2-.7 3-.7 5 0 9 3.6 9 8.2 0 1.5.2 2.5 0 3.5H18z' fill='%23fff3dc'/%3E%3Cpath d='M8 50c7-5 13-5 20 0s13 5 20 0 13-5 20 0' fill='none' stroke='%232fc7c0' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
@@ -78,7 +79,7 @@
         </div>
         <div class="loader-kicker">SUNSHOWER HARBOR · 渔港</div>
         <div class="loader-title">正在唤醒太阳雨中的渔港</div>
-        <div class="loader-sub" id="loader-text">解码轻量场景数据…</div>
+        <div class="loader-sub" id="loader-text">正在连接渔港…</div>
         <div class="bar"><i id="loader-bar"></i></div>
         <div class="loader-pct" id="loader-pct">0%</div>
       </div>
@@ -91,7 +92,7 @@
     </div>
   </div>
 
-  <script src="scene-data.js"></script>
+  <script src="scene-meta.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

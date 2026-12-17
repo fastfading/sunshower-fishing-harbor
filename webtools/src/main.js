@@ -16,6 +16,20 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = THREE.MathUtils.clamp;
 const DEG = Math.PI / 180;
 
+// ---- quality / delivery mode (mobile auto-detection, override with ?quality=low|high) ----
+const QUERY = new URLSearchParams(location.search);
+const QUALITY_Q = QUERY.get('quality');
+const IS_FILE = location.protocol === 'file:';
+const EMBED_Q = QUERY.get('offline') === '1' || QUERY.get('src') === 'embedded';
+const COARSE_POINTER = window.matchMedia('(pointer: coarse)').matches;
+const IS_MOBILE_UA = window.matchMedia('(max-width: 820px)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (COARSE_POINTER && Math.min(screen.width, screen.height) <= 1080);
+const LOW_END_DEVICE = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.connection && (navigator.connection.saveData || /(^|-)2g$/.test(navigator.connection.effectiveType || '')));
+const LOW_POWER = QUALITY_Q === 'low' ? true : (QUALITY_Q === 'high' ? false : (IS_MOBILE_UA || !!LOW_END_DEVICE));
+const SCENE_SRC = (IS_FILE || EMBED_Q)
+  ? { type: 'embedded', low: false, url: null }
+  : { type: 'fetch', low: LOW_POWER, url: LOW_POWER ? 'scene-mobile.glb' : 'scene.glb' };
+try { if (LOW_POWER) document.documentElement.classList.add('low-power'); } catch (e) { /* ignore */ }
+
 // direction TOWARD the sun (Blender SUN_DIR (0.36,-0.84,0.40) mapped to Three)
 const SUN_DIR = new THREE.Vector3(0.36, 0.40, 0.84).normalize();
 
@@ -29,7 +43,7 @@ const PRESETS = {
 };
 const PRESET_KEYS = ['hero', 'market', 'pier', 'lighthouse', 'boats', 'overview'];
 
-const state = { preset: 'hero', rotate: false, rain: true, rainbow: true, bloom: true, ready: false };
+const state = { preset: 'hero', rotate: false, rain: true, rainbow: true, bloom: !LOW_POWER, ready: false };
 let renderer, scene, camera, controls, composer, renderPass, bloomPass, outputPass;
 let currentLens = PRESETS.hero.lens;
 let dpr = 1, maxDpr = 1.5;
@@ -66,9 +80,10 @@ function fail(msg) {
 function initRenderer() {
   const canvas = $('#scene');
   const mobile = window.matchMedia('(max-width: 820px)').matches;
-  maxDpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.5);
+  // low-power mode (phones / tablets / ?quality=low): native AA canvas, no HDR composer, 1× DPR
+  maxDpr = LOW_POWER ? Math.min(window.devicePixelRatio || 1, 1.0) : Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.5);
   dpr = maxDpr;
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: LOW_POWER, alpha: false, stencil: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -76,7 +91,7 @@ function initRenderer() {
   renderer.toneMappingExposure = 1.02;
   renderer.setClearColor(0x9fc6e8, 1);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = LOW_POWER ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;   // static daytime shadows: rendered once for speed
 
   scene = new THREE.Scene();
@@ -220,6 +235,8 @@ function initSky() {
         float cl;
         vec3 col = skyColor(d, uTime, cl);
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -288,10 +305,11 @@ function setupLighting() {
   sunLight.position.copy(center).addScaledVector(SUN_DIR, 90);
   sunLight.target.position.copy(center);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  const shadowSize = LOW_POWER ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   const sc = sunLight.shadow.camera;
   sc.left = -82; sc.right = 82; sc.top = 76; sc.bottom = -76; sc.near = 10; sc.far = 210;
-  sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = 0.055; sunLight.shadow.radius = 2.2;
+  sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = LOW_POWER ? 0.075 : 0.055; sunLight.shadow.radius = 2.0;
   scene.add(sunLight.target); scene.add(sunLight);
   const fill = new THREE.DirectionalLight(0x86b4ff, 0.5);
   fill.position.copy(B(-42, 30, -6)); fill.target.position.copy(B(-4, 2, 2));
@@ -299,12 +317,14 @@ function setupLighting() {
   const pt = (pos, color, intensity, dist, decay = 2) => {
     const l = new THREE.PointLight(color, intensity, dist, decay); l.position.copy(pos); scene.add(l); return l;
   };
-  // gentle warm accents (market hall, harbor office lantern, lighthouse lantern)
-  pt(B(-21.5, 5.6, 5.1), 0xffb168, 38, 9.5);
-  pt(B(-14.4, 5.6, 5.1), 0xffb168, 42, 9.5);
-  pt(B(-6.8, 5.6, 5.1), 0xffb168, 36, 9.5);
-  pt(B(32.4, 4.9, -5.0), 0xffc078, 20, 7.0);
-  pt(B(-37.4, -36.4, 17.4), 0xffd69a, 70, 16);
+  // gentle warm accents (market hall, harbor office lantern, lighthouse lantern) — skipped on low-power devices
+  if (!LOW_POWER) {
+    pt(B(-21.5, 5.6, 5.1), 0xffb168, 38, 9.5);
+    pt(B(-14.4, 5.6, 5.1), 0xffb168, 42, 9.5);
+    pt(B(-6.8, 5.6, 5.1), 0xffb168, 36, 9.5);
+    pt(B(32.4, 4.9, -5.0), 0xffc078, 20, 7.0);
+    pt(B(-37.4, -36.4, 17.4), 0xffd69a, 70, 16);
+  }
 }
 
 /* --------------------------- material tuning ----------------------- */
@@ -462,6 +482,8 @@ function setupOcean(seaMesh) {
         float fogF = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
         col = mix(col, uFogColor, clamp(fogF * 0.9, 0.0, 1.0));
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -526,6 +548,8 @@ function setupRainbow() {
         c = mix(c, toLin(vec3(0.96, 0.20, 0.15)), smoothstep(0.76, 0.93, u));
         float edge = smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.92, 1.0, u));
         gl_FragColor = vec4(c, edge * uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -577,9 +601,10 @@ class StreakSet {
 function setupRain() {
   const slantX = 0.11, slantZ = 0.17;
   // broad rain curtain across harbor + town (Three coords: x east, z south positive over the sea)
-  const amb = makeStreakSeeds(1350, { minX: -46, maxX: 48, minZ: -12, maxZ: 74, top: 25, bottom: 0.15, lenMin: 0.35, lenMax: 0.95, speedMin: 14.5, speedMax: 20.5, slantX, slantZ });
-  const warm = makeStreakSeeds(330, { minX: -36, maxX: 46, minZ: -8, maxZ: 66, top: 24, bottom: 0.2, lenMin: 0.5, lenMax: 1.25, speedMin: 15.5, speedMax: 21.5, slantX, slantZ });
-  const near = makeStreakSeeds(260, { minX: -10, maxX: 10, minZ: -10, maxZ: 10, top: 11.5, bottom: 0.15, lenMin: 0.24, lenMax: 0.58, speedMin: 15.0, speedMax: 20.0, slantX, slantZ });
+  const nAmb = LOW_POWER ? 620 : 1350, nWarm = LOW_POWER ? 140 : 330, nNear = LOW_POWER ? 120 : 260;
+  const amb = makeStreakSeeds(nAmb, { minX: -46, maxX: 48, minZ: -12, maxZ: 74, top: 25, bottom: 0.15, lenMin: 0.35, lenMax: 0.95, speedMin: 14.5, speedMax: 20.5, slantX, slantZ });
+  const warm = makeStreakSeeds(nWarm, { minX: -36, maxX: 46, minZ: -8, maxZ: 66, top: 24, bottom: 0.2, lenMin: 0.5, lenMax: 1.25, speedMin: 15.5, speedMax: 21.5, slantX, slantZ });
+  const near = makeStreakSeeds(nNear, { minX: -10, maxX: 10, minZ: -10, maxZ: 10, top: 11.5, bottom: 0.15, lenMin: 0.24, lenMax: 0.58, speedMin: 15.0, speedMax: 20.0, slantX, slantZ });
   rainSystem = {
     ambient: new StreakSet(amb, 0xdcf0ff, 0.40),
     warm: new StreakSet(warm, 0xfff0d2, 0.46),
@@ -616,7 +641,8 @@ function setupRipples() {
     it.t = initial ? Math.random() * 1.5 : 0; it.dur = rand(1.0, 2.0); it.maxScale = rand(0.45, 1.25);
     it.mesh.position.set(it.x, it.y, it.z);
   };
-  for (let i = 0; i < 34; i++) {
+  const nRipples = LOW_POWER ? 16 : 34;
+  for (let i = 0; i < nRipples; i++) {
     const mat = new THREE.MeshBasicMaterial({ map: ringTex, color: 0xeaf6ff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = 4; group.add(mesh);
@@ -660,11 +686,25 @@ async function gunzipBuffer(gzBuffer) {
   const stream = new Blob([gzBuffer]).stream().pipeThrough(new DecompressionStream('gzip'));
   return await new Response(stream).arrayBuffer();
 }
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('无法加载 ' + src));
+    document.head.appendChild(s);
+  });
+}
 async function loadSceneBuffer() {
-  if (window.__SCENE_GLB_GZIP_B64__) {
+  // ---- file:// double-click mode: use the embedded gzip base64 bundle (scene-data.js) ----
+  if (SCENE_SRC.type === 'embedded') {
+    setLoader(10, '加载内嵌场景数据（离线模式）…');
+    await new Promise((r) => setTimeout(r, 16));
+    await loadScript('scene-data.js');
+    if (!window.__SCENE_GLB_GZIP_B64__) throw new Error('内嵌场景数据缺失（scene-data.js）');
     const b64 = window.__SCENE_GLB_GZIP_B64__;
-    setLoader(22, '解码 gzip 内嵌场景数据…');
-    await new Promise((r) => setTimeout(r, 24));
+    setLoader(30, '解码内嵌场景数据…');
+    await new Promise((r) => setTimeout(r, 16));
     const bin = atob(b64);
     const len = bin.length;
     const bytes = new Uint8Array(len);
@@ -674,31 +714,62 @@ async function loadSceneBuffer() {
     }
     window.__SCENE_GLB_GZIP_B64__ = null;
     stats.gzipBytes = len;
-    setLoader(38, '解压场景数据（无需 WASM）…');
+    setLoader(46, '解压场景数据（无需 WASM）…');
     await new Promise((r) => setTimeout(r, 10));
+    stats.source = 'embedded';
     return await gunzipBuffer(bytes.buffer);
   }
-  const resp = await fetch('scene.glb');
-  if (!resp.ok) throw new Error('无法读取 scene.glb (' + resp.status + ')');
-  const total = parseInt(resp.headers.get('content-length') || '0', 10);
-  const reader = resp.body.getReader();
-  const chunks = []; let received = 0;
+  // ---- HTTP(S) mode: stream the right GLB (phones get the light mobile model) ----
+  const url = SCENE_SRC.url;
+  setLoader(8, SCENE_SRC.low ? '连接渔港（手机轻量模型）…' : '连接渔港（完整模型）…');
+  let resp;
+  try {
+    resp = await fetch(url, { credentials: 'same-origin' });
+  } catch (e) {
+    throw new Error('网络请求失败，请检查网络后重试（' + url + '）');
+  }
+  if (!resp.ok) throw new Error('无法读取 ' + url + ' (' + resp.status + ')');
+  const meta = window.__SCENE_META__ || {};
+  const variant = SCENE_SRC.low ? meta.mobile : meta.desktop;
+  const estRaw = (variant && variant.raw) || (SCENE_SRC.low ? 4070000 : 8400000);
+  const reader = resp.body && resp.body.getReader ? resp.body.getReader() : null;
+  if (!reader) {
+    const buf = await resp.arrayBuffer();
+    stats.source = url;
+    return buf;
+  }
+  const chunks = []; let received = 0; let lastPct = 8;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value); received += value.length;
-    const pct = total ? 22 + (received / total) * 35 : 42;
-    setLoader(pct, '加载轻量模型 ' + (received / 1048576).toFixed(1) + ' MB…');
+    const frac = 1 - Math.exp(-1.25 * received / estRaw);
+    const pct = Math.min(70, 10 + 60 * frac);
+    if (pct - lastPct > 1.2) {
+      lastPct = pct;
+      setLoader(pct, '正在加载渔港 ' + (received / 1048576).toFixed(1) + ' MB' + (SCENE_SRC.low ? '（轻量版）' : '') + '…');
+    }
   }
   const all = new Uint8Array(received); let off = 0;
   for (const c of chunks) { all.set(c, off); off += c.length; }
+  stats.source = url; stats.rawBytes = received;
   return all.buffer;
 }
 async function loadModel() {
   const buf = await loadSceneBuffer();
   stats.bytes = buf.byteLength;
-  stats.webBytes = window.__SCENE_WEB_BYTES__ || 0;
-  setLoader(62, '搭建灯塔、鱼市、渔船与山坡小镇…');
+  const meta = window.__SCENE_META__ || {};
+  let loadBytes = 0;
+  if (SCENE_SRC.type === 'embedded') {
+    loadBytes = window.__SCENE_WEB_BYTES__ || meta.webBytesEmbedded || 0;
+  } else {
+    const v = SCENE_SRC.low ? meta.mobile : meta.desktop;
+    loadBytes = ((v && v.gzip) || 0) + (meta.appGzip || 0) + (meta.miscGzip || 0);
+  }
+  stats.webBytes = loadBytes;
+  stats.variant = SCENE_SRC.type === 'embedded' ? 'embedded' : (SCENE_SRC.low ? 'mobile' : 'desktop');
+  stats.lowPower = LOW_POWER;
+  setLoader(76, LOW_POWER ? '解析轻量模型并搭建渔港…' : '搭建灯塔、鱼市、渔船与山坡小镇…');
   await new Promise((r) => setTimeout(r, 20));
   const loader = new GLTFLoader();
   const gltf = await new Promise((resolve, reject) => loader.parse(buf, '', resolve, reject));
@@ -724,10 +795,15 @@ async function loadModel() {
   const mb = buf.byteLength / 1048576;
   const webMb = (stats.webBytes || 0) / 1048576;
   if (sizeEl) {
-    sizeEl.textContent = webMb > 0 ? webMb.toFixed(1) + ' MB LOAD' : mb.toFixed(1) + ' MB GLB';
-    sizeEl.title = '首屏加载体积（查看器 + gzip 内嵌场景）约 ' + webMb.toFixed(1) + ' MB；解压后 GLB ' + mb.toFixed(1) + ' MB';
+    sizeEl.textContent = webMb > 0 ? '≈' + webMb.toFixed(1) + ' MB LOAD' : mb.toFixed(1) + ' MB GLB';
+    if (SCENE_SRC.type === 'embedded') {
+      sizeEl.title = '离线内嵌模式首屏约 ' + webMb.toFixed(1) + ' MB；解压后 GLB ' + mb.toFixed(1) + ' MB';
+    } else {
+      const v = SCENE_SRC.low ? meta.mobile : meta.desktop;
+      sizeEl.title = '首屏传输约 ' + webMb.toFixed(1) + ' MB（按 GitHub Pages gzip 后估算：模型 ' + ((v && v.gzip ? v.gzip : 0) / 1048576).toFixed(2) + ' MB + 查看器约 ' + (((meta.appGzip || 0) + (meta.miscGzip || 0)) / 1048576).toFixed(2) + ' MB）；模型原始大小 ' + mb.toFixed(1) + ' MB';
+    }
   }
-  if (detEl) detEl.textContent = (tris / 1000).toFixed(0) + 'K tris · ' + meshes + ' 网格 · ' + matSet.size + ' 材质 · GLB ' + mb.toFixed(1) + ' MB' + (webMb > 0 ? ' · 首屏约 ' + webMb.toFixed(1) + ' MB' : '');
+  if (detEl) detEl.textContent = (tris / 1000).toFixed(0) + 'K tris · ' + meshes + ' 图元 · ' + matSet.size + ' 材质 · GLB ' + mb.toFixed(1) + ' MB' + (webMb > 0 ? (SCENE_SRC.type === 'embedded' ? ' · 内嵌首屏约 ' : ' · 首屏传输约 ') + webMb.toFixed(1) + ' MB' : '') + (LOW_POWER ? ' · 轻量模式' : '');
   return gltf;
 }
 
@@ -855,8 +931,9 @@ function bindUI() {
     if (rainbowMesh) rainbowMesh.visible = state.rainbow;
   });
   tglBloom && tglBloom.addEventListener('click', () => {
+    if (!bloomPass) return;
     state.bloom = !state.bloom; setToggleUI(tglBloom, state.bloom);
-    if (bloomPass) bloomPass.enabled = state.bloom;
+    bloomPass.enabled = state.bloom;
   });
   const fullBtn = $('#btn-full');
   const toggleFull = () => {
@@ -885,9 +962,11 @@ function updateFps(dt) {
     fpsValue = Math.round(fpsFrames / fpsAcc);
     const el = $('#fps'); if (el) el.textContent = fpsValue + ' FPS';
     fpsAcc = 0; fpsFrames = 0;
-    if (state.ready && (performance.now() - readyTime) > 1500 && fpsValue < 28 && dpr > 1.0) {
+    const fpsFloor = LOW_POWER ? 38 : 28;
+    const minDpr = LOW_POWER ? 0.75 : 1.0;
+    if (state.ready && (performance.now() - readyTime) > 1500 && fpsValue < fpsFloor && dpr > minDpr) {
       slowSamples++;
-      if (slowSamples >= 2) { dpr = Math.max(1.0, dpr - 0.2); slowSamples = 0; onResize(); }
+      if (slowSamples >= 2) { dpr = Math.max(minDpr, dpr - (LOW_POWER ? 0.15 : 0.2)); slowSamples = 0; onResize(); }
     } else { slowSamples = 0; }
   }
 }
@@ -916,7 +995,7 @@ function loop(now) {
 async function boot() {
   try {
     initRenderer();
-    initPost();
+    if (!LOW_POWER) initPost();
     initSky();
     setupLighting();
     bindUI();
@@ -943,10 +1022,14 @@ async function boot() {
     await new Promise((r) => setTimeout(r, 120));
     // first real frame (also renders the one-time static shadow map)
     renderer.shadowMap.needsUpdate = true;
-    composer.render(0.016);
+    if (composer) composer.render(0.016); else renderer.render(scene, camera);
     state.ready = true; readyTime = performance.now();
-    setLoader(100, '欢迎来到太阳雨中的渔港');
+    setLoader(100, LOW_POWER ? '欢迎来到太阳雨中的渔港（轻量模式）' : '欢迎来到太阳雨中的渔港');
     setTimeout(hideLoader, 260);
+    // cache-first service worker for fast repeat visits on phones (HTTPS only)
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
   } catch (err) {
     console.error(err);
     fail((err && err.message) ? err.message : String(err));
@@ -958,7 +1041,7 @@ boot();
 
 /* debug / automation hooks */
 window.__viewer = {
-  state, PRESETS,
+  state, PRESETS, lowPower: LOW_POWER, sceneSrc: SCENE_SRC,
   go: (key, animate = false) => applyPreset(key, animate),
   ready: () => state.ready,
   get camera() { return camera; }, get controls() { return controls; }, get renderer() { return renderer; },

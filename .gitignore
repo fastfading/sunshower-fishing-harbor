@@ -6,6 +6,7 @@ webtools/node_modules/
 __pycache__/
 scripts/__pycache__/
 webtools/export.log
+webtools/export_mobile.log
 webtools_export_tmp.log
 web/_raw_scene.glb
 web/scene.glb.gz
